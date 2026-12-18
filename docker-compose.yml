@@ -1,9 +1,98 @@
-# CircleUp root compose placeholder
-# Modular service and infrastructure compose definitions belong under infra/compose/*.compose.yml
+networks:
+  circleup-net:
+    driver: bridge
 
-include: []
-# Example (uncomment as compose fragments are added):
-# include:
-#   - infra/compose/postgres.compose.yml
-#   - infra/compose/redis.compose.yml
-#   - infra/compose/services.compose.yml
+volumes:
+  postgres_data:
+  redis_data:
+  etcd_data:
+  minio_data:
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-circleup}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-changeme}
+      POSTGRES_DB: ${POSTGRES_DB:-circleup}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-circleup} -d ${POSTGRES_DB:-circleup}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - circleup-net
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    ports:
+      - "${REDIS_PORT:-6379}:6379"
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - circleup-net
+
+  etcd:
+    image: bitnami/etcd:3.5
+    restart: unless-stopped
+    ports:
+      - "2379:2379"
+    environment:
+      ALLOW_NONE_AUTHENTICATION: "yes"
+      ETCD_LISTEN_CLIENT_URLS: http://0.0.0.0:2379
+      ETCD_ADVERTISE_CLIENT_URLS: http://etcd:2379
+    volumes:
+      - etcd_data:/bitnami/etcd
+    networks:
+      - circleup-net
+
+  apisix:
+    image: apache/apisix:3.9.1-debian
+    restart: unless-stopped
+    depends_on:
+      - etcd
+    ports:
+      - "${APISIX_PORT:-9080}:9080"
+      - "${APISIX_ADMIN_PORT:-9180}:9180"
+    # Person C owns filling in infra/apisix/config.yaml and route files.
+    volumes:
+      - ./infra/apisix/config.yaml:/usr/local/apisix/conf/config.yaml:ro
+    networks:
+      - circleup-net
+
+  minio:
+    image: minio/minio:latest
+    restart: unless-stopped
+    command: server /data --console-address ":9001"
+    ports:
+      - "${MINIO_PORT:-9000}:9000"
+      - "${MINIO_CONSOLE_PORT:-9001}:9001"
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-minioadmin}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-minioadmin123}
+    volumes:
+      - minio_data:/data
+    networks:
+      - circleup-net
+
+  livekit:
+    image: livekit/livekit-server:latest
+    restart: unless-stopped
+    # Local dev placeholder; Person D owns the production/config file under infra/livekit/.
+    command: --dev
+    ports:
+      - "${LIVEKIT_PORT:-7880}:7880"
+      - "7881:7881"
+    networks:
+      - circleup-net
