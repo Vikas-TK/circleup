@@ -1,0 +1,108 @@
+syntax = "proto3";
+
+package circleup.media.v1;
+
+import "google/protobuf/timestamp.proto";
+
+option java_multiple_files = true;
+option java_package = "com.circleup.proto.media.v1";
+option java_outer_classname = "MediaProto";
+
+// Offered by Media Service (gRPC port TBD in T-02). Owner: Person B.
+service MediaService {
+  // Returns the effective media rules for a region and organisation.
+  rpc GetRules(GetRulesRequest) returns (GetRulesResponse);
+
+  // Returns an album's metadata by album_id.
+  // Errors:
+  //   INVALID_ARGUMENT  missing album_id
+  //   NOT_FOUND         album does not exist
+  rpc GetAlbum(GetAlbumRequest) returns (GetAlbumResponse);
+
+  // Lists albums belonging to a group.
+  rpc ListGroupAlbums(ListGroupAlbumsRequest) returns (ListGroupAlbumsResponse);
+
+  // Returns aggregate album/media storage usage for a group.
+  rpc GetGroupStorageUsage(GetGroupStorageUsageRequest) returns (GetGroupStorageUsageResponse);
+
+  // Deletes all albums and media objects for a deleted group (idempotent; repeat returns 0).
+  // Called by Group Service when a group is deleted.
+  rpc DeleteGroupMedia(DeleteGroupMediaRequest) returns (DeleteGroupMediaResponse);
+}
+
+message Album {
+  string album_id = 1;
+  string group_id = 2;
+  string name = 3;
+  string description = 4;
+  string created_by = 5;
+  // Set only when the album is linked to an event; empty otherwise.
+  string event_id = 6;
+  int32 item_count = 7;
+  google.protobuf.Timestamp created_at = 8;
+}
+
+message MediaItem {
+  string media_id = 1;
+  string album_id = 2;
+  string group_id = 3;
+  string uploaded_by = 4;
+  string object_key = 5;
+  string content_type = 6;
+  int64 size_bytes = 7;
+  google.protobuf.Timestamp created_at = 8;
+}
+
+// The org's rules win over the region's, which win over the global ones.
+// Leave both fields empty to get the global rules.
+message GetRulesRequest {
+  string region = 1;
+  string org_id = 2;
+}
+
+message GetRulesResponse {
+  // R-MED-1
+  bool media_enabled = 1;
+  // R-MED-2
+  int32 max_file_size_mb = 2;
+  // R-MED-3
+  int32 max_albums_per_group = 3;
+  // R-MED-4
+  int32 max_items_per_album = 4;
+}
+
+message GetAlbumRequest {
+  string album_id = 1;
+}
+
+message GetAlbumResponse {
+  Album album = 1;
+}
+
+message ListGroupAlbumsRequest {
+  string group_id = 1;
+}
+
+message ListGroupAlbumsResponse {
+  repeated Album albums = 1;
+}
+
+message GetGroupStorageUsageRequest {
+  string group_id = 1;
+}
+
+message GetGroupStorageUsageResponse {
+  string group_id = 1;
+  int32 album_count = 2;
+  int32 item_count = 3;
+  int64 total_bytes = 4;
+}
+
+message DeleteGroupMediaRequest {
+  string group_id = 1;
+}
+
+message DeleteGroupMediaResponse {
+  int32 deleted_albums_count = 1;
+  int32 deleted_items_count = 2;
+}
