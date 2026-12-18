@@ -1,0 +1,28 @@
+# CircleUp CODEOWNERS
+# Replace @person-a, @person-b, @person-c, @person-d with actual GitHub handles.
+
+# Platform / Root / Group Service
+/pom.xml                  @person-a
+/docker-compose.yml       @person-a
+/.github/                 @person-a
+/services/group-service/  @person-a
+
+# Media, Expense & Core Data / Observability Infra
+/services/media-service/   @person-b
+/services/expense-service/ @person-b
+/infra/postgres/           @person-b
+/infra/redis/              @person-b
+/infra/monitoring/         @person-b
+/infra/backup/             @person-b
+
+# Auth, Location & Gateway / TLS Infra
+/services/auth-service/     @person-c
+/services/location-service/ @person-c
+/infra/apisix/config.yaml   @person-c
+/infra/certs/               @person-c
+
+# Calls, Events, LiveKit & Load Tests
+/services/call-service/   @person-d
+/services/events-service/ @person-d
+/infra/livekit/           @person-d
+/tests/load/              @person-d

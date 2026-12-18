@@ -1,0 +1,9 @@
+# CircleUp root compose placeholder
+# Modular service and infrastructure compose definitions belong under infra/compose/*.compose.yml
+
+include: []
+# Example (uncomment as compose fragments are added):
+# include:
+#   - infra/compose/postgres.compose.yml
+#   - infra/compose/redis.compose.yml
+#   - infra/compose/services.compose.yml

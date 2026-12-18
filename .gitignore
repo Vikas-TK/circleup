@@ -1,0 +1,12 @@
+target/
+node_modules/
+.env
+*.key
+*.crt
+*.pem
+.idea/
+.vscode/
+*.iml
+.DS_Store
+dist/
+.expo/

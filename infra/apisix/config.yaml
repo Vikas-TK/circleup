@@ -1,0 +1,11 @@
+# Apache APISIX configuration placeholder
+# Define gateway deployment, admin, and plugin settings here.
+
+apisix:
+  node_listen: 9080
+  enable_admin: true
+
+deployment:
+  role: traditional
+  role_traditional:
+    config_provider: yaml
