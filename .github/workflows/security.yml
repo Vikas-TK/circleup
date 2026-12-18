@@ -1,0 +1,51 @@
+# .github/workflows/security.yml
+# DevSecOps gate: secrets, code (SAST), dependencies/IaC, and workflow security.
+# Runs free on public repos. Pinned to tags for now.
+# shortcut: actions pinned to tags, not commit SHAs — repin to full SHAs in the hardening phase (P4).
+name: Security
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read          # least privilege: this workflow only needs to read code
+
+jobs:
+  secrets:                # gitleaks: catches passwords/keys/tokens before they merge
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0  # gitleaks scans history, not just the diff
+      - uses: gitleaks/gitleaks-action@v2
+
+  sast:                   # semgrep: finds insecure code patterns (injection, authz gaps...)
+    runs-on: ubuntu-latest
+    container:
+      image: semgrep/semgrep
+    steps:
+      - uses: actions/checkout@v4
+      - run: semgrep ci
+        env:
+          SEMGREP_RULES: "p/default p/java p/javascript p/secrets p/docker"
+
+  deps_and_iac:           # trivy: vulnerable dependencies, Dockerfile/IaC misconfig, secrets
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: aquasecurity/trivy-action@0.28.0
+        with:
+          scan-type: fs
+          scanners: vuln,misconfig,secret
+          severity: CRITICAL,HIGH
+          exit-code: '1'   # fail the PR on a critical/high finding
+
+  workflow_security:      # actionlint + zizmor: the CI pipeline itself is attack surface
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: raven-actions/actionlint@v2
+      - run: pipx run zizmor .github/workflows/ || true
+        # shortcut: zizmor advisory for now (|| true); make it blocking once the workflows are clean.
