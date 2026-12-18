@@ -1,7 +1,7 @@
 # .github/workflows/security.yml
 # DevSecOps gate: secrets, code (SAST), dependencies/IaC, and workflow security.
-# Runs free on public repos. Pinned to tags for now.
-# shortcut: actions pinned to tags, not commit SHAs — repin to full SHAs in the hardening phase (P4).
+# Runs free on public repos. Third-party actions pinned to full commit SHAs
+# (semgrep's github-actions-mutable-action-tag rule enforces this).
 name: Security
 
 on:
@@ -13,29 +13,32 @@ permissions:
   contents: read          # least privilege: this workflow only needs to read code
 
 jobs:
-  secrets:                # gitleaks: catches passwords/keys/tokens before they merge
+  secrets:                # gitleaks CLI (no org license needed, unlike the Action)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
-          fetch-depth: 0  # gitleaks scans history, not just the diff
-      - uses: gitleaks/gitleaks-action@v2
+          fetch-depth: 0  # scan full git history, not just the diff
+      - name: gitleaks
+        run: |
+          curl -sSfL https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_x64.tar.gz | tar -xz gitleaks
+          ./gitleaks git . --redact --exit-code 1
 
-  sast:                   # semgrep: finds insecure code patterns (injection, authz gaps...)
+  sast:                   # semgrep: insecure code patterns (injection, authz gaps...)
     runs-on: ubuntu-latest
     container:
       image: semgrep/semgrep
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
       - run: semgrep ci
         env:
           SEMGREP_RULES: "p/default p/java p/javascript p/secrets p/docker"
 
-  deps_and_iac:           # trivy: vulnerable dependencies, Dockerfile/IaC misconfig, secrets
+  deps_and_iac:           # trivy: vulnerable deps, Dockerfile/IaC misconfig, secrets
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: aquasecurity/trivy-action@0.28.0
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - uses: aquasecurity/trivy-action@a9c7b0f06e461e9d4b4d1711f154ee024b8d7ab8 # v0.36.0
         with:
           scan-type: fs
           scanners: vuln,misconfig,secret
@@ -45,7 +48,7 @@ jobs:
   workflow_security:      # actionlint + zizmor: the CI pipeline itself is attack surface
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: raven-actions/actionlint@v2
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - uses: raven-actions/actionlint@b2c081142d48083ced1b35912160cab58b91b816 # v2.3.0
       - run: pipx run zizmor .github/workflows/ || true
-        # shortcut: zizmor advisory for now (|| true); make it blocking once the workflows are clean.
+        # shortcut: zizmor advisory (|| true); make it blocking once workflows are clean.
