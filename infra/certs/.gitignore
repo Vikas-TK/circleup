@@ -1,0 +1,19 @@
+# Generated CA, gateway, and service certificate directories
+ca/
+apisix/
+*-service/
+
+# Generated certificates, private keys, keystores, and OpenSSL temp files
+*.crt
+*.pem
+*.key
+*.p12
+*.pfx
+*.jks
+*.keystore
+*.truststore
+*.csr
+*.srl
+*.cnf
+*.tmp
+
