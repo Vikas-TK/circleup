@@ -1,3 +1,6 @@
+include:
+  - infra/compose/livekit.compose.yml
+
 networks:
   circleup-net:
     driver: bridge
@@ -83,16 +86,5 @@ services:
       MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-minioadmin123}
     volumes:
       - minio_data:/data
-    networks:
-      - circleup-net
-
-  livekit:
-    image: livekit/livekit-server:latest
-    restart: unless-stopped
-    # Local dev placeholder; Person D owns the production/config file under infra/livekit/.
-    command: --dev
-    ports:
-      - "${LIVEKIT_PORT:-7880}:7880"
-      - "7881:7881"
     networks:
       - circleup-net

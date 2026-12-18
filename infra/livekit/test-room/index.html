@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="icon" href="data:,">
+  <title>LiveKit test room</title>
+  <style>
+    body { font: 16px/1.5 system-ui, sans-serif; margin: 2rem auto; max-width: 60rem; padding: 0 1rem; }
+    button, input { font: inherit; padding: .4rem .8rem; }
+    #videos { display: grid; gap: 1rem; grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr)); margin-top: 1rem; }
+    figure { margin: 0; }
+    video { background: #222; border-radius: .5rem; width: 100%; }
+  </style>
+  <script src="https://cdn.jsdelivr.net/npm/livekit-client@2.26.3/dist/livekit-client.umd.js"
+          integrity="sha384-g+JnYDMRw2v8aUuqGfwPsYxX6Zm+G0OyBebeLZJV60vNdvpbiNvrywpMOVpM5j0b" crossorigin="anonymous"></script>
+</head>
+<body>
+  <h1>LiveKit test room</h1>
+  <p>Open this page in two tabs and press Join in both. Each tab should show two videos.</p>
+  <label>Name <input id="name"></label>
+  <button id="join">Join</button>
+  <button id="leave" disabled>Leave</button>
+  <p id="status" role="status">Not connected</p>
+  <div id="videos"></div>
+
+  <script>
+    const { Room, RoomEvent } = LivekitClient;
+    const $ = (id) => document.getElementById(id);
+    $('name').value = 'user-' + Math.random().toString(36).slice(2, 6);
+    const elements = new Map(); // track -> element on the page
+    let room;
+
+    function showStatus() {
+      const others = [...room.remoteParticipants.values()].map((p) => p.identity);
+      $('status').textContent =
+        'Connected as ' + room.localParticipant.identity + '. Others in room: ' + (others.join(', ') || 'nobody yet');
+    }
+
+    function addTrack(track, participant, isLocal) {
+      const el = track.attach();
+      if (track.kind === 'audio') {
+        if (!isLocal) {
+          document.body.append(el);
+          elements.set(track, el);
+        }
+        return;
+      }
+      const figure = document.createElement('figure');
+      const caption = document.createElement('figcaption');
+      caption.textContent = participant.identity + (isLocal ? ' (you)' : '');
+      figure.append(el, caption);
+      $('videos').append(figure);
+      elements.set(track, figure);
+    }
+
+    function removeTrack(track) {
+      // The SDK has already detached the track here, so track.detach() returns nothing.
+      elements.get(track)?.remove();
+      elements.delete(track);
+    }
+
+    $('join').onclick = async () => {
+      $('join').disabled = true;
+      $('status').textContent = 'Connecting...';
+      try {
+        const res = await fetch('/token?identity=' + encodeURIComponent($('name').value));
+        if (!res.ok) throw new Error(await res.text());
+        const { url, room: roomName, token } = await res.json();
+
+        room = new Room();
+        window.room = room; // for checks from the browser console
+        room
+          .on(RoomEvent.ParticipantConnected, showStatus)
+          .on(RoomEvent.ParticipantDisconnected, showStatus)
+          .on(RoomEvent.TrackSubscribed, (track, pub, participant) => addTrack(track, participant, false))
+          .on(RoomEvent.TrackUnsubscribed, removeTrack)
+          .on(RoomEvent.LocalTrackPublished, (pub, participant) => addTrack(pub.track, participant, true))
+          .on(RoomEvent.Disconnected, () => {
+            elements.forEach((el) => el.remove());
+            elements.clear();
+            $('status').textContent = 'Not connected';
+            $('join').disabled = false;
+            $('leave').disabled = true;
+          });
+
+        const start = performance.now();
+        await room.connect(url, token);
+        console.log('Joined ' + roomName + ' in ' + Math.round(performance.now() - start) + ' ms');
+        $('leave').disabled = false;
+        showStatus();
+      } catch (err) {
+        $('status').textContent = 'Could not join: ' + err.message;
+        $('join').disabled = false;
+        return;
+      }
+      try {
+        await room.localParticipant.enableCameraAndMicrophone();
+      } catch (err) {
+        // Still in the room, just without sending media (e.g. no camera).
+        $('status').textContent += ' | Camera/microphone not available: ' + err.message;
+      }
+    };
+    $('leave').onclick = () => room.disconnect();
+  </script>
+</body>
+</html>
