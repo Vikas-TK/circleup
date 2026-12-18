@@ -1,0 +1,81 @@
+syntax = "proto3";
+
+package circleup.expense.v1;
+
+import "google/protobuf/timestamp.proto";
+
+option java_multiple_files = true;
+option java_package = "com.circleup.proto.expense.v1";
+option java_outer_classname = "ExpenseProto";
+
+// Offered by Expense Service (gRPC port TBD in T-02). Owner: Person B.
+service ExpenseService {
+  // Returns the effective expense rules for a region and organisation.
+  rpc GetRules(GetRulesRequest) returns (GetRulesResponse);
+
+  // Checks whether a group (or a specific member in that group) has unsettled balances.
+  // Leave user_id empty to check the whole group.
+  rpc HasUnsettledBalances(HasUnsettledBalancesRequest) returns (HasUnsettledBalancesResponse);
+
+  // Returns total expenses and net member balances (in minor currency units / cents) for a group.
+  rpc GetGroupBalanceSummary(GetGroupBalanceSummaryRequest) returns (GetGroupBalanceSummaryResponse);
+
+  // Cancels or settles open group expenses when a group is deleted (idempotent; repeat returns 0).
+  // Called by Group Service when a group is deleted.
+  rpc CancelGroupExpenses(CancelGroupExpensesRequest) returns (CancelGroupExpensesResponse);
+}
+
+// The org's rules win over the region's, which win over the global ones.
+// Leave both fields empty to get the global rules.
+message GetRulesRequest {
+  string region = 1;
+  string org_id = 2;
+}
+
+message GetRulesResponse {
+  // R-EXP-1
+  bool expenses_enabled = 1;
+  // R-EXP-2
+  int64 max_expense_amount_cents = 2;
+  // R-EXP-3
+  int32 max_participants_per_expense = 3;
+}
+
+message HasUnsettledBalancesRequest {
+  string group_id = 1;
+  // Optional; leave empty to check all members in the group.
+  string user_id = 2;
+}
+
+message HasUnsettledBalancesResponse {
+  bool has_unsettled = 1;
+  int64 net_balance_cents = 2;
+  string currency = 3;
+}
+
+message MemberBalance {
+  string user_id = 1;
+  // Positive = owed money; negative = owes money.
+  int64 net_balance_cents = 2;
+}
+
+message GetGroupBalanceSummaryRequest {
+  string group_id = 1;
+}
+
+message GetGroupBalanceSummaryResponse {
+  string group_id = 1;
+  string currency = 2;
+  int64 total_expenses_cents = 3;
+  int32 unsettled_count = 4;
+  repeated MemberBalance balances = 5;
+  google.protobuf.Timestamp updated_at = 6;
+}
+
+message CancelGroupExpensesRequest {
+  string group_id = 1;
+}
+
+message CancelGroupExpensesResponse {
+  int32 cancelled_count = 1;
+}
