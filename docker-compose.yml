@@ -23,6 +23,7 @@ services:
       POSTGRES_DB: ${POSTGRES_DB:-circleup}
     volumes:
       - postgres_data:/var/lib/postgresql/data
+      - ./infra/postgres/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-circleup} -d ${POSTGRES_DB:-circleup}"]
       interval: 10s
