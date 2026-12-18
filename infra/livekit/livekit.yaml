@@ -1,0 +1,26 @@
+# LiveKit server config (owner: Person D).
+# API keys are NOT stored here. They arrive through the LIVEKIT_KEYS variable set
+# in infra/compose/livekit.compose.yml, so no secret is committed to git.
+
+# Signalling: WebSocket + HTTP API.
+port: 7880
+
+rtc:
+  # All call audio/video is multiplexed over one UDP port, so Docker only has to
+  # publish a single port instead of a range of thousands.
+  udp_port: 7882
+  # Fallback for networks that block UDP.
+  tcp_port: 7881
+  # Local setup: do not look up a public IP. The address given to browsers comes
+  # from --node-ip (LIVEKIT_NODE_IP).
+  use_external_ip: false
+
+room:
+  # Rooms are created on first join; Call Service controls who gets a token.
+  auto_create: true
+  # Seconds before a room nobody joined, or everybody left, is removed.
+  empty_timeout: 300
+  departure_timeout: 20
+
+logging:
+  level: info
