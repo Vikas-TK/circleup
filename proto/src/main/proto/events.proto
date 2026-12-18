@@ -1,0 +1,42 @@
+syntax = "proto3";
+
+package circleup.events.v1;
+
+option java_multiple_files = true;
+option java_package = "com.circleup.proto.events.v1";
+option java_outer_classname = "EventsProto";
+
+// Offered by Events Service (gRPC port 9084). Owner: Person D.
+service EventsService {
+  // Returns the effective event rules for a region and organisation.
+  rpc GetRules(GetRulesRequest) returns (GetRulesResponse);
+
+  // Cancels every upcoming event of a group and drops its pending reminders.
+  // Called by Group Service when a group is deleted. Group Service tells the members,
+  // so no separate event notifications are sent. Safe to call again: a repeat returns 0.
+  rpc CancelGroupEvents(CancelGroupEventsRequest) returns (CancelGroupEventsResponse);
+}
+
+// The org's rules win over the region's, which win over the global ones.
+// Leave both fields empty to get the global rules.
+message GetRulesRequest {
+  string region = 1;
+  string org_id = 2;
+}
+
+message GetRulesResponse {
+  // R-EVT-1
+  bool events_enabled = 1;
+  // R-EVT-2
+  int32 max_upcoming_events_per_group = 2;
+  // R-EVT-3
+  int32 max_reminders_per_event = 3;
+}
+
+message CancelGroupEventsRequest {
+  string group_id = 1;
+}
+
+message CancelGroupEventsResponse {
+  int32 cancelled_count = 1;
+}

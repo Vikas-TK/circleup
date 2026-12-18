@@ -1,0 +1,92 @@
+syntax = "proto3";
+
+package circleup.call.v1;
+
+import "google/protobuf/timestamp.proto";
+
+option java_multiple_files = true;
+option java_package = "com.circleup.proto.call.v1";
+option java_outer_classname = "CallProto";
+
+// Offered by Call Service (gRPC port 9082). Owner: Person D.
+service CallService {
+  // Starts a call in a group and rings every other member. Used by Events Service.
+  // Errors:
+  //   INVALID_ARGUMENT   missing group_id or started_by, or type not set
+  //   PERMISSION_DENIED  started_by is not a member, calls are disabled, or video is not allowed
+  //   ALREADY_EXISTS     the group already has an active call
+  rpc StartCall(StartCallRequest) returns (StartCallResponse);
+
+  // Returns the group's ringing or active call, if there is one.
+  rpc GetActiveCall(GetActiveCallRequest) returns (GetActiveCallResponse);
+
+  // Returns the effective call rules for a region and organisation.
+  rpc GetRules(GetRulesRequest) returns (GetRulesResponse);
+}
+
+enum CallType {
+  CALL_TYPE_UNSPECIFIED = 0;
+  CALL_TYPE_AUDIO = 1;
+  CALL_TYPE_VIDEO = 2;
+}
+
+enum CallStatus {
+  CALL_STATUS_UNSPECIFIED = 0;
+  CALL_STATUS_RINGING = 1;
+  CALL_STATUS_ACTIVE = 2;
+  CALL_STATUS_ENDED = 3;
+}
+
+message Call {
+  string call_id = 1;
+  string group_id = 2;
+  CallType type = 3;
+  CallStatus status = 4;
+  string started_by = 5;
+  // Set only when the call was started for an event.
+  optional string event_id = 6;
+  google.protobuf.Timestamp started_at = 7;
+}
+
+message StartCallRequest {
+  string group_id = 1;
+  // User who pressed the call button.
+  string started_by = 2;
+  CallType type = 3;
+  // Event the call is for, if any.
+  optional string event_id = 4;
+  // Region and organisation of started_by, from the JWT. They select the rules to apply.
+  string region = 5;
+  string org_id = 6;
+}
+
+message StartCallResponse {
+  Call call = 1;
+}
+
+message GetActiveCallRequest {
+  string group_id = 1;
+}
+
+message GetActiveCallResponse {
+  // Not set when the group has no ringing or active call.
+  Call call = 1;
+}
+
+// The org's rules win over the region's, which win over the global ones.
+// Leave both fields empty to get the global rules.
+message GetRulesRequest {
+  string region = 1;
+  string org_id = 2;
+}
+
+message GetRulesResponse {
+  // R-CALL-1
+  bool calls_enabled = 1;
+  // R-CALL-2
+  int32 max_participants = 2;
+  // R-CALL-3
+  int32 max_duration_minutes = 3;
+  // R-CALL-4
+  bool video_allowed = 4;
+}
