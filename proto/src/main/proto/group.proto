@@ -1,0 +1,79 @@
+syntax = "proto3";
+
+package circleup.group.v1;
+
+option java_multiple_files = true;
+option java_package = "com.circleup.proto.group.v1";
+option java_outer_classname = "GroupProto";
+
+service GroupService {
+  rpc IsMember(IsMemberRequest) returns (IsMemberResponse);
+  rpc GetMemberIds(GetMemberIdsRequest) returns (GetMemberIdsResponse);
+  rpc GetGroup(GetGroupRequest) returns (GetGroupResponse);
+  rpc NotifyUsers(NotifyUsersRequest) returns (NotifyResponse);
+  rpc NotifyGroup(NotifyGroupRequest) returns (NotifyResponse);
+  rpc GetRules(GetRulesRequest) returns (GetRulesResponse);
+}
+
+message IsMemberRequest {
+  string group_id = 1;
+  string user_id = 2;
+}
+
+message IsMemberResponse {
+  bool is_member = 1;
+  string role = 2;
+}
+
+message GetMemberIdsRequest {
+  string group_id = 1;
+}
+
+message GetMemberIdsResponse {
+  repeated string user_ids = 1;
+}
+
+message GetGroupRequest {
+  string group_id = 1;
+}
+
+message GetGroupResponse {
+  string group_id = 1;
+  string name = 2;
+  string description = 3;
+  string created_by = 4;
+  int32 member_count = 5;
+}
+
+message NotifyUsersRequest {
+  repeated string user_ids = 1;
+  string title = 2;
+  string body = 3;
+  string type = 4;
+}
+
+message NotifyGroupRequest {
+  string group_id = 1;
+  string title = 2;
+  string body = 3;
+  string type = 4;
+  repeated string exclude_user_ids = 5;
+}
+
+message NotifyResponse {
+  bool success = 1;
+  int32 notified_count = 2;
+}
+
+message GetRulesRequest {
+  string group_id = 1;
+}
+
+message GetRulesResponse {
+  int32 min_group_size = 1;
+  int32 max_group_size = 2;
+  int32 min_age = 3;
+  int32 max_age = 4;
+  int32 max_image_mb = 5;
+  int32 max_call_users = 6;
+}
