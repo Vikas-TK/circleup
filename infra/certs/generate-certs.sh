@@ -5,9 +5,6 @@
 
 set -euo pipefail
 
-# Prevent Git Bash / MSYS2 on Windows from rewriting OpenSSL subject arguments.
-export MSYS_NO_PATHCONV=1
-
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 CA_DIR="${SCRIPT_DIR}/ca"
 
@@ -93,6 +90,21 @@ cleanup() {
 }
 trap cleanup EXIT
 
+OPENSSL_BIN="$(command -v openssl)"
+
+to_ossl_path() {
+  local p="$1"
+  if command -v cygpath >/dev/null 2>&1; then
+    case "${OPENSSL_BIN}" in
+      /ucrt64/*|/mingw64/*|/mingw32/*|/[a-zA-Z]/*)
+        cygpath -m "$p"
+        return
+        ;;
+    esac
+  fi
+  printf '%s' "$p"
+}
+
 trim() {
   local s="$1"
   s="${s#"${s%%[![:space:]]*}"}"
@@ -110,19 +122,24 @@ verify_cert_pair() {
     return 1
   fi
 
-  openssl verify -CAfile "${CA_DIR}/ca.crt" "${cert_path}" >/dev/null
+  local ossl_ca_crt ossl_crt ossl_key
+  ossl_ca_crt="$(to_ossl_path "${CA_DIR}/ca.crt")"
+  ossl_crt="$(to_ossl_path "${cert_path}")"
+  ossl_key="$(to_ossl_path "${key_path}")"
+
+  openssl verify -CAfile "${ossl_ca_crt}" "${ossl_crt}" >/dev/null
 
   local cert_pub key_pub
-  cert_pub="$(openssl x509 -in "${cert_path}" -pubkey -noout | openssl sha256)"
-  key_pub="$(openssl pkey -in "${key_path}" -pubout | openssl sha256)"
+  cert_pub="$(openssl x509 -in "${ossl_crt}" -pubkey -noout | openssl sha256)"
+  key_pub="$(openssl pkey -in "${ossl_key}" -pubout | openssl sha256)"
   if [[ "${cert_pub}" != "${key_pub}" ]]; then
     echo "Error: Public key mismatch between ${cert_path} and ${key_path}" >&2
     return 1
   fi
 
   local enddate subject
-  enddate="$(openssl x509 -in "${cert_path}" -enddate -noout | cut -d= -f2-)"
-  subject="$(openssl x509 -in "${cert_path}" -subject -noout | cut -d= -f2-)"
+  enddate="$(openssl x509 -in "${ossl_crt}" -enddate -noout | cut -d= -f2-)"
+  subject="$(openssl x509 -in "${ossl_crt}" -subject -noout | cut -d= -f2-)"
   echo "[OK] ${name}: verified against CA | subject=${subject} | expires=${enddate}"
 }
 
@@ -133,7 +150,7 @@ verify_all() {
   fi
 
   echo "Verifying Root CA: ${CA_DIR}/ca.crt"
-  openssl x509 -in "${CA_DIR}/ca.crt" -noout -subject -issuer -dates
+  openssl x509 -in "$(to_ossl_path "${CA_DIR}/ca.crt")" -noout -subject -issuer -dates
 
   verify_cert_pair "apisix" "${SCRIPT_DIR}/apisix/apisix.crt" "${SCRIPT_DIR}/apisix/apisix.key"
   for svc in "${SERVICES[@]}"; do
@@ -177,15 +194,20 @@ basicConstraints       = critical, CA:TRUE, pathlen:0
 keyUsage               = critical, keyCertSign, cRLSign
 EOF
 
-  openssl genpkey -algorithm RSA -pkeyopt "rsa_keygen_bits:${CA_KEY_BITS}" -out "${CA_DIR}/ca.key"
+  local ossl_ca_key ossl_ca_crt ossl_ca_cnf
+  ossl_ca_key="$(to_ossl_path "${CA_DIR}/ca.key")"
+  ossl_ca_crt="$(to_ossl_path "${CA_DIR}/ca.crt")"
+  ossl_ca_cnf="$(to_ossl_path "${TMP_DIR}/ca.cnf")"
+
+  openssl genpkey -algorithm RSA -pkeyopt "rsa_keygen_bits:${CA_KEY_BITS}" -out "${ossl_ca_key}"
   chmod 600 "${CA_DIR}/ca.key"
 
   openssl req -x509 -new -nodes \
-    -key "${CA_DIR}/ca.key" \
+    -key "${ossl_ca_key}" \
     -sha256 \
-    -days "${VALID_DAYS_CA}" \
-    -config "${TMP_DIR}/ca.cnf" \
-    -out "${CA_DIR}/ca.crt"
+    -days "${CA_VALID_DAYS}" \
+    -config "${ossl_ca_cnf}" \
+    -out "${ossl_ca_crt}"
   chmod 644 "${CA_DIR}/ca.crt"
 
   rm -f "${CA_DIR}/ca.srl"
@@ -271,24 +293,33 @@ EOF
     idx=$((idx + 1))
   done
 
-  openssl genpkey -algorithm RSA -pkeyopt "rsa_keygen_bits:${LEAF_KEY_BITS}" -out "${key_path}"
+  local ossl_key ossl_crt ossl_cnf ossl_csr ossl_ca_crt ossl_ca_key ossl_ca_srl
+  ossl_key="$(to_ossl_path "${key_path}")"
+  ossl_crt="$(to_ossl_path "${crt_path}")"
+  ossl_cnf="$(to_ossl_path "${cnf_path}")"
+  ossl_csr="$(to_ossl_path "${csr_path}")"
+  ossl_ca_crt="$(to_ossl_path "${CA_DIR}/ca.crt")"
+  ossl_ca_key="$(to_ossl_path "${CA_DIR}/ca.key")"
+  ossl_ca_srl="$(to_ossl_path "${CA_DIR}/ca.srl")"
+
+  openssl genpkey -algorithm RSA -pkeyopt "rsa_keygen_bits:${LEAF_KEY_BITS}" -out "${ossl_key}"
   chmod "${CERT_KEY_PERMS}" "${key_path}"
 
   openssl req -new \
-    -key "${key_path}" \
-    -config "${cnf_path}" \
-    -out "${csr_path}"
+    -key "${ossl_key}" \
+    -config "${ossl_cnf}" \
+    -out "${ossl_csr}"
 
   openssl x509 -req \
-    -in "${csr_path}" \
-    -CA "${CA_DIR}/ca.crt" \
-    -CAkey "${CA_DIR}/ca.key" \
-    -CAserial "${CA_DIR}/ca.srl" \
+    -in "${ossl_csr}" \
+    -CA "${ossl_ca_crt}" \
+    -CAkey "${ossl_ca_key}" \
+    -CAserial "${ossl_ca_srl}" \
     -CAcreateserial \
-    -out "${crt_path}" \
+    -out "${ossl_crt}" \
     -days "${LEAF_VALID_DAYS}" \
     -sha256 \
-    -extfile "${cnf_path}" \
+    -extfile "${ossl_cnf}" \
     -extensions v3_leaf
   chmod 644 "${crt_path}"
 
