@@ -1,0 +1,121 @@
+syntax = "proto3";
+
+package circleup.auth.v1;
+
+import "google/protobuf/timestamp.proto";
+
+option java_multiple_files = true;
+option java_package = "com.circleup.proto.auth.v1";
+option java_outer_classname = "AuthProto";
+
+// Offered by Auth Service (gRPC port 9081). Owner: Person C.
+// Errors follow shared gRPC -> HTTP mapping:
+//   INVALID_ARGUMENT    -> 400 (missing/malformed UUID or identifier)
+//   PERMISSION_DENIED   -> 403 (blocked account where restricted)
+//   NOT_FOUND           -> 404 (user not found)
+//   FAILED_PRECONDITION -> 422 (rule precondition failed)
+service AuthService {
+  // Retrieves non-secret user information for a single user ID.
+  rpc GetUser(GetUserRequest) returns (GetUserResponse);
+
+  // Retrieves non-secret user summaries for multiple user IDs (Group, Expense, Events, Location).
+  rpc GetUsersByIds(GetUsersByIdsRequest) returns (GetUsersByIdsResponse);
+
+  // Retrieves a user's age in years for Group creation/join age eligibility checks.
+  rpc GetUserAge(GetUserAgeRequest) returns (GetUserAgeResponse);
+
+  // Looks up a user by exact email or phone for Group invitations.
+  rpc FindByEmailOrPhone(FindByEmailOrPhoneRequest) returns (FindByEmailOrPhoneResponse);
+
+  // Resolves effective Auth rules using ORG -> REGION -> GLOBAL precedence.
+  // When org_id is absent, ORG lookup is skipped.
+  rpc GetRules(GetRulesRequest) returns (GetRulesResponse);
+}
+
+enum UserRole {
+  USER_ROLE_UNSPECIFIED = 0;
+  USER_ROLE_USER = 1;
+  USER_ROLE_ADMIN = 2;
+}
+
+enum UserStatus {
+  USER_STATUS_UNSPECIFIED = 0;
+  USER_STATUS_ACTIVE = 1;
+  USER_STATUS_BLOCKED = 2;
+}
+
+// Minimal non-secret user profile shared with internal services.
+// Never includes password hashes, tokens, or authentication secrets.
+message UserSummary {
+  // UUID string.
+  string user_id = 1;
+  string name = 2;
+  optional string avatar_url = 3;
+  string region = 4;
+  // Explicit optional preserves the distinction between absent orgId and populated orgId.
+  optional string org_id = 5;
+  UserRole role = 6;
+  UserStatus status = 7;
+  // UTC timestamp when the user account was created.
+  google.protobuf.Timestamp created_at = 8;
+}
+
+message GetUserRequest {
+  // UUID string.
+  string user_id = 1;
+}
+
+message GetUserResponse {
+  UserSummary user = 1;
+}
+
+message GetUsersByIdsRequest {
+  // List of user UUID strings.
+  repeated string user_ids = 1;
+}
+
+message GetUsersByIdsResponse {
+  // Found users (order not guaranteed).
+  repeated UserSummary users = 1;
+  // Requested user UUIDs that were not found.
+  repeated string missing_user_ids = 2;
+}
+
+message GetUserAgeRequest {
+  // UUID string.
+  string user_id = 1;
+}
+
+message GetUserAgeResponse {
+  // UUID string.
+  string user_id = 1;
+  int32 age_years = 2;
+  UserStatus status = 3;
+}
+
+message FindByEmailOrPhoneRequest {
+  oneof identifier {
+    string email = 1;
+    string phone = 2;
+  }
+}
+
+message FindByEmailOrPhoneResponse {
+  UserSummary user = 1;
+}
+
+// Precedence: ORG -> REGION -> GLOBAL.
+// When org_id is absent, ORG scope is skipped. When region is also absent, GLOBAL applies.
+message GetRulesRequest {
+  optional string region = 1;
+  optional string org_id = 2;
+}
+
+message GetRulesResponse {
+  // R-AUTH-1: minimum and maximum age to register.
+  int32 min_age = 1;
+  int32 max_age = 2;
+  // R-AUTH-2: whether new registrations are enabled.
+  bool registration_enabled = 3;
+}
+
