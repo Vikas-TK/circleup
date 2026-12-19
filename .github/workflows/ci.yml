@@ -17,6 +17,7 @@ concurrency:
 
 jobs:
   backend:
+    name: Maven Multi-Module Compile
     runs-on: ubuntu-latest
 
     steps:
