@@ -5,12 +5,15 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.SpringBootConfiguration;
+import org.springframework.boot.WebApplicationType;
 import org.springframework.boot.autoconfigure.EnableAutoConfiguration;
+import org.springframework.boot.builder.SpringApplicationBuilder;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
+import org.springframework.security.config.annotation.web.configurers.AuthorizeHttpRequestsConfigurer;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.web.AuthenticationEntryPoint;
 import org.springframework.security.web.SecurityFilterChain;
@@ -96,7 +99,7 @@ class SecurityConfigBaseTest {
     }
 
     @Test
-    void allowsTrustedAdminToAccessAdminRoutes() throws Exception {
+    void allowsTrustedAdminToAccessAdminRoutesAndEnforcesRootAdminPath() throws Exception {
         UUID adminId = UUID.fromString("22222222-2222-2222-2222-222222222222");
 
         mockMvc.perform(get("/api/v1/admin/users")
@@ -107,19 +110,50 @@ class SecurityConfigBaseTest {
                         .header(GatewayHeaderFilter.HEADER_USER_ORG, "org-1"))
                 .andExpect(status().isOk())
                 .andExpect(content().string("admin-ok"));
+
+        mockMvc.perform(get("/admin/rules")
+                        .header(TRUSTED_HEADER, "true")
+                        .header(GatewayHeaderFilter.HEADER_USER_ID, adminId.toString())
+                        .header(GatewayHeaderFilter.HEADER_USER_ROLE, "USER")
+                        .header(GatewayHeaderFilter.HEADER_USER_REGION, "in-south"))
+                .andExpect(status().isForbidden());
+
+        mockMvc.perform(get("/admin/rules")
+                        .header(TRUSTED_HEADER, "true")
+                        .header(GatewayHeaderFilter.HEADER_USER_ID, adminId.toString())
+                        .header(GatewayHeaderFilter.HEADER_USER_ROLE, "ADMIN")
+                        .header(GatewayHeaderFilter.HEADER_USER_REGION, "in-south"))
+                .andExpect(status().isOk())
+                .andExpect(content().string("admin-rules-ok"));
     }
 
     @Test
-    void rejectsWildcardPublicEndpointConfiguration() {
-        SecurityConfigBase invalidConfig = new SecurityConfigBase() {
-            @Override
-            protected String[] publicEndpoints() {
-                return new String[]{"/**"};
-            }
-        };
+    void enforcesCustomAuthorizationHook() throws Exception {
+        UUID userId = UUID.randomUUID();
+        mockMvc.perform(get("/api/v1/special")
+                        .header(TRUSTED_HEADER, "true")
+                        .header(GatewayHeaderFilter.HEADER_USER_ID, userId.toString())
+                        .header(GatewayHeaderFilter.HEADER_USER_ROLE, "USER")
+                        .header(GatewayHeaderFilter.HEADER_USER_REGION, "in-south"))
+                .andExpect(status().isForbidden());
 
-        assertThatThrownBy(() -> invalidConfig.buildSecurityFilterChain(null, new GatewayHeaderFilter((req, res, ex) -> {})))
-                .isInstanceOfAny(NullPointerException.class, IllegalArgumentException.class);
+        mockMvc.perform(get("/api/v1/special")
+                        .header(TRUSTED_HEADER, "true")
+                        .header(GatewayHeaderFilter.HEADER_USER_ID, userId.toString())
+                        .header(GatewayHeaderFilter.HEADER_USER_ROLE, "SPECIAL")
+                        .header(GatewayHeaderFilter.HEADER_USER_REGION, "in-south"))
+                .andExpect(status().isOk())
+                .andExpect(content().string("special-ok"));
+    }
+
+    @Test
+    void rejectsWildcardPublicEndpointConfigurationDuringContextStartup() {
+        assertThatThrownBy(() -> new SpringApplicationBuilder(InvalidWildcardApplication.class)
+                .web(WebApplicationType.SERVLET)
+                .properties("server.port=0")
+                .run()
+                .close())
+                .hasRootCauseInstanceOf(IllegalArgumentException.class);
     }
 
     @SpringBootConfiguration
@@ -134,6 +168,13 @@ class SecurityConfigBaseTest {
         @Override
         protected String[] publicEndpoints() {
             return new String[]{"/api/v1/public/**"};
+        }
+
+        @Override
+        protected void customizeAuthorization(
+                AuthorizeHttpRequestsConfigurer<HttpSecurity>.AuthorizationManagerRequestMatcherRegistry auth
+        ) {
+            auth.requestMatchers("/api/v1/special").hasRole("SPECIAL");
         }
 
         @Bean
@@ -187,6 +228,31 @@ class SecurityConfigBaseTest {
         @GetMapping("/api/v1/admin/users")
         String adminUsers() {
             return "admin-ok";
+        }
+
+        @GetMapping("/admin/rules")
+        String adminRules() {
+            return "admin-rules-ok";
+        }
+
+        @GetMapping("/api/v1/special")
+        String special() {
+            return "special-ok";
+        }
+    }
+
+    @SpringBootConfiguration
+    @EnableAutoConfiguration
+    @EnableWebSecurity
+    static class InvalidWildcardApplication extends SecurityConfigBase {
+        @Override
+        protected String[] publicEndpoints() {
+            return new String[]{"/api/v1/**"};
+        }
+
+        @Bean
+        SecurityFilterChain invalidChain(HttpSecurity http) throws Exception {
+            return buildSecurityFilterChain(http, new GatewayHeaderFilter(defaultAuthenticationEntryPoint()));
         }
     }
 }

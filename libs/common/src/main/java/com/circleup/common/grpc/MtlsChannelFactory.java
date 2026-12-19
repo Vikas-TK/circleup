@@ -30,7 +30,8 @@ public final class MtlsChannelFactory implements AutoCloseable {
     private final Path caCertPath;
     private final SslContext sslContext;
     private final Set<ManagedChannel> managedChannels = ConcurrentHashMap.newKeySet();
-    private volatile boolean closed = false;
+    private final Object lifecycleLock = new Object();
+    private boolean closed = false;
 
     public MtlsChannelFactory(Path clientCertPath, Path clientKeyPath, Path caCertPath) {
         this.clientCertPath = requireReadableFile(clientCertPath, "clientCertPath");
@@ -61,20 +62,22 @@ public final class MtlsChannelFactory implements AutoCloseable {
      * certificate chain and hostname verification enabled.
      */
     public ManagedChannel createChannel(String host, int port) {
-        if (closed) {
-            throw new IllegalStateException("MtlsChannelFactory has already been closed");
-        }
         if (host == null || host.isBlank()) {
             throw new IllegalArgumentException("host must not be blank");
         }
         if (port < 1 || port > 65535) {
             throw new IllegalArgumentException("port must be between 1 and 65535, got: " + port);
         }
-        ManagedChannel channel = NettyChannelBuilder.forAddress(host.trim(), port)
-                .sslContext(sslContext)
-                .build();
-        managedChannels.add(channel);
-        return channel;
+        synchronized (lifecycleLock) {
+            if (closed) {
+                throw new IllegalStateException("MtlsChannelFactory has already been closed");
+            }
+            ManagedChannel channel = NettyChannelBuilder.forAddress(host.trim(), port)
+                    .sslContext(sslContext)
+                    .build();
+            managedChannels.add(channel);
+            return channel;
+        }
     }
 
     /**
@@ -98,11 +101,18 @@ public final class MtlsChannelFactory implements AutoCloseable {
 
     @Override
     public void close() {
-        closed = true;
-        for (ManagedChannel channel : managedChannels) {
+        Set<ManagedChannel> toClose;
+        synchronized (lifecycleLock) {
+            if (closed) {
+                return;
+            }
+            closed = true;
+            toClose = Set.copyOf(managedChannels);
+            managedChannels.clear();
+        }
+        for (ManagedChannel channel : toClose) {
             shutdownSingleChannel(channel, DEFAULT_SHUTDOWN_TIMEOUT);
         }
-        managedChannels.clear();
     }
 
     public Path clientCertPath() {

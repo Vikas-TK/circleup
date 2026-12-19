@@ -166,7 +166,7 @@ class MtlsGrpcIntegrationTest {
     }
 
     @Test
-    void rejectsMissingCertificateFilesAndInvalidPorts() {
+    void rejectsMissingCorruptCertificatesAndInvalidPortsOrHosts() throws Exception {
         Path missing = tempDir.resolve("does-not-exist.crt");
         assertThatThrownBy(() -> MtlsServerConfig.fromServiceDirectory(tempDir, "auth-service"))
                 .isInstanceOf(IllegalArgumentException.class);
@@ -174,6 +174,51 @@ class MtlsGrpcIntegrationTest {
                 .isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> new MtlsServerConfig(missing, missing, missing))
                 .isInstanceOf(IllegalArgumentException.class);
+
+        CertBundle bundle = generateTestCertBundle(tempDir);
+        MtlsServerConfig serverConfig = MtlsServerConfig.fromServiceDirectory(bundle.certsRoot(), "auth-service");
+        assertThatThrownBy(() -> serverConfig.createServerBuilder(-1))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> serverConfig.createServerBuilder(65536))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> serverConfig.createServerBuilder(" ", 9081))
+                .isInstanceOf(IllegalArgumentException.class);
+
+        // Port-only server builder overload also works with mTLS
+        Server portOnlyServer = serverConfig.createServerBuilder(0)
+                .addService(ServerServiceDefinition.builder("circleup.test.PingService")
+                        .addMethod(PING_METHOD, ServerCalls.asyncUnaryCall((req, obs) -> {
+                            obs.onNext("pong:" + req);
+                            obs.onCompleted();
+                        }))
+                        .build())
+                .build()
+                .start();
+        try (MtlsChannelFactory factory = MtlsChannelFactory.fromServiceDirectory(bundle.certsRoot(), "group-service")) {
+            assertThatThrownBy(() -> factory.createChannel(" ", 9081))
+                    .isInstanceOf(IllegalArgumentException.class);
+            assertThatThrownBy(() -> factory.createChannel("localhost", 0))
+                    .isInstanceOf(IllegalArgumentException.class);
+            assertThatThrownBy(() -> factory.createChannel("localhost", 70000))
+                    .isInstanceOf(IllegalArgumentException.class);
+
+            ManagedChannel ch = factory.createChannel("localhost", portOnlyServer.getPort());
+            assertThat(ClientCalls.blockingUnaryCall(ch, PING_METHOD, CallOptions.DEFAULT, "port"))
+                    .isEqualTo("pong:port");
+            factory.shutdownChannel(null, Duration.ofSeconds(1));
+            factory.close();
+            factory.close(); // idempotent close
+        } finally {
+            shutdownServer(portOnlyServer);
+        }
+
+        // Corrupt PEM files fail fast at construction
+        Path corrupt = tempDir.resolve("corrupt.pem");
+        Files.writeString(corrupt, "not-a-valid-pem", StandardCharsets.UTF_8);
+        assertThatThrownBy(() -> new MtlsServerConfig(corrupt, corrupt, bundle.caCert()))
+                .isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(() -> new MtlsChannelFactory(corrupt, corrupt, bundle.caCert()))
+                .isInstanceOf(IllegalStateException.class);
     }
 
     private static Server startPingServer(MtlsServerConfig serverConfig) throws Exception {

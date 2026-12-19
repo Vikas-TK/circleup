@@ -128,6 +128,30 @@ class GatewayHeaderFilterTest {
         assertRejected(filter, requestWithHeaders(null, "ADMIN", "in-south"));
         assertRejected(filter, requestWithHeaders(UUID.randomUUID().toString(), "  ", "in-south"));
         assertRejected(filter, requestWithHeaders(UUID.randomUUID().toString(), "USER", null));
+
+        MockHttpServletRequest orgOnly = new MockHttpServletRequest("GET", "/api/v1/test");
+        orgOnly.addHeader(GatewayHeaderFilter.HEADER_USER_ORG, "org-1");
+        assertRejected(filter, orgOnly);
+    }
+
+    @Test
+    void rejectsDuplicateIdentityHeadersToPreventHeaderSmuggling() throws Exception {
+        GatewayHeaderFilter filter = new GatewayHeaderFilter(req -> true, STATUS_401_ENTRY_POINT);
+        MockHttpServletRequest req = (MockHttpServletRequest) requestWithHeaders(
+                UUID.randomUUID().toString(),
+                "USER",
+                "in-south"
+        );
+        req.addHeader(GatewayHeaderFilter.HEADER_USER_ROLE, "ADMIN");
+        assertRejected(filter, req);
+
+        MockHttpServletRequest dupId = (MockHttpServletRequest) requestWithHeaders(
+                UUID.randomUUID().toString(),
+                "USER",
+                "in-south"
+        );
+        dupId.addHeader(GatewayHeaderFilter.HEADER_USER_ID, UUID.randomUUID().toString());
+        assertRejected(filter, dupId);
     }
 
     private static HttpServletRequest requestWithHeaders(String userId, String role, String region) {
