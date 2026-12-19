@@ -1,0 +1,57 @@
+syntax = "proto3";
+
+package circleup.location.v1;
+
+import "google/protobuf/timestamp.proto";
+
+option java_multiple_files = true;
+option java_package = "com.circleup.proto.location.v1";
+option java_outer_classname = "LocationProto";
+
+// Offered by Location Service (gRPC port 9085). Owner: Person C.
+// Errors follow shared gRPC -> HTTP mapping:
+//   INVALID_ARGUMENT    -> 400 (missing/malformed group_id or user_id UUID)
+//   PERMISSION_DENIED   -> 403
+//   NOT_FOUND           -> 404
+//   FAILED_PRECONDITION -> 422
+service LocationService {
+  // Resolves effective Location rules using ORG -> REGION -> GLOBAL precedence.
+  // When org_id is absent, ORG lookup is skipped.
+  rpc GetRules(GetRulesRequest) returns (GetRulesResponse);
+
+  // Stops active location shares within a specific group (idempotent).
+  // - If user_id is set: stops only that user's active share(s) in group_id (member removed/left).
+  // - If user_id is absent: stops all active shares in group_id (group deleted).
+  // group_id is always required so shares in unrelated groups are never affected.
+  rpc StopUserShares(StopUserSharesRequest) returns (StopUserSharesResponse);
+}
+
+// Precedence: ORG -> REGION -> GLOBAL.
+// When org_id is absent, ORG scope is skipped. When region is also absent, GLOBAL applies.
+message GetRulesRequest {
+  optional string region = 1;
+  optional string org_id = 2;
+}
+
+message GetRulesResponse {
+  // R-LOC-1: whether location sharing is enabled.
+  bool location_enabled = 1;
+  // R-LOC-2: maximum live-share duration in minutes.
+  int32 max_live_share_duration_minutes = 2;
+  // R-LOC-3: minimum seconds required between position updates.
+  int32 min_seconds_between_updates = 3;
+}
+
+message StopUserSharesRequest {
+  // Required target group UUID. Unrelated groups are never touched.
+  string group_id = 1;
+  // Optional target user UUID. Set on member removal/leave; omit on group deletion.
+  optional string user_id = 2;
+}
+
+message StopUserSharesResponse {
+  int32 stopped_count = 1;
+  // UTC timestamp when the stop operation completed.
+  google.protobuf.Timestamp stopped_at = 2;
+}
+
