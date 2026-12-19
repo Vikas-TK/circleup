@@ -16,6 +16,7 @@ import org.springframework.security.web.authentication.WebAuthenticationDetailsS
 import org.springframework.web.filter.OncePerRequestFilter;
 
 import java.io.IOException;
+import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
@@ -129,24 +130,35 @@ public class GatewayHeaderFilter extends OncePerRequestFilter {
     }
 
     private static CurrentUser parseCurrentUser(HttpServletRequest request) {
-        String rawUserId = request.getHeader(HEADER_USER_ID);
+        String rawUserId = singleHeader(request, HEADER_USER_ID);
         if (rawUserId == null || rawUserId.isBlank()) {
             throw new IllegalArgumentException("Missing required header " + HEADER_USER_ID);
         }
         UUID userId = UUID.fromString(rawUserId.trim());
 
-        String role = request.getHeader(HEADER_USER_ROLE);
+        String role = singleHeader(request, HEADER_USER_ROLE);
         if (role == null || role.isBlank()) {
             throw new IllegalArgumentException("Missing required header " + HEADER_USER_ROLE);
         }
 
-        String region = request.getHeader(HEADER_USER_REGION);
+        String region = singleHeader(request, HEADER_USER_REGION);
         if (region == null || region.isBlank()) {
             throw new IllegalArgumentException("Missing required header " + HEADER_USER_REGION);
         }
 
-        String orgId = request.getHeader(HEADER_USER_ORG);
+        String orgId = singleHeader(request, HEADER_USER_ORG);
         return new CurrentUser(userId, role, region, orgId);
+    }
+
+    private static String singleHeader(HttpServletRequest request, String name) {
+        List<String> values = Collections.list(request.getHeaders(name));
+        if (values.isEmpty()) {
+            return null;
+        }
+        if (values.size() > 1) {
+            throw new IllegalArgumentException("Duplicate header " + name);
+        }
+        return values.get(0);
     }
 
     private void reject(

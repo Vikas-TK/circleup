@@ -118,7 +118,12 @@ public abstract class SecurityConfigBase {
                 .filter(Objects::nonNull)
                 .map(String::trim)
                 .peek(pattern -> {
-                    if (pattern.isEmpty() || "/**".equals(pattern) || "/*".equals(pattern) || "*".equals(pattern)) {
+                    if (pattern.isEmpty()
+                            || "/**".equals(pattern)
+                            || "/*".equals(pattern)
+                            || "*".equals(pattern)
+                            || "/api/**".equals(pattern)
+                            || "/api/v1/**".equals(pattern)) {
                         throw new IllegalArgumentException(
                                 "Disallowed overly broad public endpoint pattern: '" + pattern + "'"
                         );
