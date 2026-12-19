@@ -1,0 +1,49 @@
+# Auth Service Docker Compose definition (owner: Person C, Task C-03).
+# Intended to be included by root docker-compose.yml once services/auth-service/Dockerfile exists.
+networks:
+  circleup-net:
+    driver: bridge
+
+services:
+  auth-service:
+    build:
+      context: ../..
+      dockerfile: services/auth-service/Dockerfile
+    restart: unless-stopped
+    # Service ports remain internal to circleup-net (rule T2); external traffic enters via APISIX.
+    expose:
+      - "8081"
+      - "9081"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    environment:
+      SPRING_APPLICATION_NAME: auth-service
+      SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE:-local}
+      SERVER_PORT: 8081
+      CIRCLEUP_GRPC_PORT: 9081
+      CIRCLEUP_CERTS_DIR: /etc/circleup/certs
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/${AUTH_DB_NAME:-auth_db}
+      SPRING_DATASOURCE_USERNAME: ${AUTH_DB_USER:-auth_user}
+      SPRING_DATASOURCE_PASSWORD: ${AUTH_DB_PASSWORD:?Set AUTH_DB_PASSWORD in .env}
+      SPRING_DATA_REDIS_HOST: redis
+      SPRING_DATA_REDIS_PORT: 6379
+    volumes:
+      - ../certs/ca/ca.crt:/etc/circleup/certs/ca/ca.crt:ro
+      - ../certs/auth-service/auth-service.crt:/etc/circleup/certs/auth-service/auth-service.crt:ro
+      - ../certs/auth-service/auth-service.key:/etc/circleup/certs/auth-service/auth-service.key:ro
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "if command -v curl >/dev/null 2>&1; then curl --cacert /etc/circleup/certs/ca/ca.crt -sf https://localhost:8081/actuator/health >/dev/null; else wget --ca-certificate=/etc/circleup/certs/ca/ca.crt -q -O /dev/null https://localhost:8081/actuator/health; fi"
+        ]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+    networks:
+      - circleup-net
+
